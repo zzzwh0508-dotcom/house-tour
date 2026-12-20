@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D-модель</title>
+<style>
+  :root { --ink:#1d1f22; --paper:#f4f1ea; --line:#cfc8ba; --blue:#1f4e8c; --orange:#b35a00; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; position:fixed; inset:0; width:100%; touch-action:none;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; background:#dfe5ea; color:var(--ink);
+    font-family:-apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
+  #view { position:fixed; inset:0; touch-action:none; }
+  #view canvas { display:block; }
+  .bar { position:fixed; left:0; right:0; top:0; z-index:10; padding:calc(env(safe-area-inset-top) + 10px) 12px 8px;
+    display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; }
+  .title { font-size:13px; font-weight:600; letter-spacing:.02em; background:rgba(244,241,234,.86); padding:3px 10px; border-radius:6px; }
+  .seg { pointer-events:auto; display:flex; background:rgba(244,241,234,.94); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;
+    box-shadow:0 2px 10px rgba(0,0,0,.12); }
+  .seg button { appearance:none; border:0; background:transparent; font:inherit; font-size:15px; font-weight:600; color:var(--ink);
+    padding:8px 18px; border-radius:7px; min-width:72px; }
+  .seg button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+  .tools { position:fixed; right:10px; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:10; display:flex; flex-direction:column; gap:8px; }
+  .tools button { appearance:none; font:inherit; font-size:13px; font-weight:600; border:1px solid var(--line); background:rgba(244,241,234,.94);
+    color:var(--ink); border-radius:9px; padding:8px 11px; box-shadow:0 2px 8px rgba(0,0,0,.1); }
+  .tools button[aria-pressed="true"] { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+  .tools button[hidden] { display:none; }
+  .hint { position:fixed; left:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); z-index:9; font-size:12px; color:#3c4046;
+    background:rgba(244,241,234,.86); padding:5px 9px; border-radius:7px; transition:opacity .8s; max-width:60vw; }
+  .note-src { position:fixed; left:12px; bottom:calc(env(safe-area-inset-bottom) + 48px); z-index:9; font-size:11px; color:#4a4e55;
+    background:rgba(244,241,234,.8); padding:4px 8px; border-radius:6px; max-width:62vw; line-height:1.35; }
+  /* loader */
+  #load { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:#e8ebee; transition:opacity .5s; }
+  #load .t { font-size:15px; font-weight:600; }
+  #load .track { width:min(72vw, 320px); height:8px; border-radius:4px; background:#c9ced4; overflow:hidden; }
+  #load .fill { height:100%; width:0; background:var(--ink); transition:width .15s; }
+  #load .pct { font-size:12px; color:#555; font-variant-numeric:tabular-nums; }
+  /* labels */
+  .lab { pointer-events:none; text-align:center; white-space:nowrap; transform:translateY(-2px); }
+  .lab.room { background:rgba(255,255,255,.93); border:1px solid #9aa0a8; border-radius:6px; padding:2px 6px 3px; box-shadow:0 1px 4px rgba(0,0,0,.18); }
+  .lab.room b { display:block; font-size:12px; line-height:1.25; }
+  .lab.room span { display:block; font-size:10.5px; color:#3d4249; line-height:1.25; }
+  .lab.room i { display:none; font-style:normal; font-size:10px; color:#555; line-height:1.25; }
+  .detail .lab.room i { display:block; }
+  .lab.room.small { padding:1px 4px; }
+  .lab.room.small b { font-size:10px; }
+  .lab.room.small span { display:none; }
+  .detail .lab.room.small span { display:block; }
+  .lab.note { font-size:10.5px; background:rgba(255,241,204,.95); border:1px dashed var(--orange); color:#3a2a10; padding:1px 5px; border-radius:4px; display:none; }
+  .lab.open { font-size:9.5px; background:rgba(232,240,252,.95); border:1px solid #8fa8cc; color:#1c2f4d; padding:0 4px; border-radius:3px; display:none; }
+  .lab.side { font-size:11px; font-weight:600; background:rgba(29,31,34,.78); color:#fff; padding:2px 7px; border-radius:5px; }
+  .detail .lab.note, .detail .lab.open { display:block; }
+  .foot { position:fixed; left:12px; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:9; display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+    max-width:calc(100vw - 190px); pointer-events:none; }
+  .foot .hint, .foot .note-src { position:static; max-width:none; }
+  .corner { position:fixed; top:calc(env(safe-area-inset-top) + 92px); z-index:11; border:1px solid var(--line); background:rgba(244,241,234,.94);
+    color:var(--ink); font:inherit; font-size:14px; font-weight:600; padding:7px 12px; border-radius:16px; text-decoration:none; box-shadow:0 2px 8px rgba(0,0,0,.12); }
+  .corner.back { left:10px; } .corner.lang { right:10px; font-weight:500; }
+  .rot { position:fixed; top:50%; transform:translateY(-50%); width:50px; height:72px; z-index:10; border:0; border-radius:14px;
+    background:rgba(29,31,34,.42); color:#fff; font-size:36px; line-height:1; font-family:inherit; touch-action:none; padding:0; }
+  .rot.rl { left:8px; } .rot.rr { right:8px; }
+  @media (max-width:420px) { .seg button { padding:8px 13px; min-width:64px; font-size:14px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script>
+(function(){
+  var stop = function(e){ e.preventDefault(); };
+  document.addEventListener('touchmove', stop, { passive: false });
+  document.addEventListener('gesturestart', stop, { passive: false });
+  document.addEventListener('dblclick', stop, { passive: false });
+  try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function(){ location.replace('../'); }); } catch (e) {}
+})();
+</script>
+<div id="view"></div>
+<div class="bar">
+  <div class="title" id="ttl">Будинок · 3D</div>
+  <div class="seg" role="group">
+    <button data-v="ext" aria-pressed="true">Ззовні</button>
+    <button data-v="f1" aria-pressed="false">1 поверх</button>
+    <button data-v="f2" aria-pressed="false">2 поверх</button>
+  </div>
+</div>
+<a class="corner back" id="back" href="../">← Назад</a>
+<button class="corner lang" id="lang">中文</button>
+<button id="rl" class="rot rl" aria-label="left">‹</button><button id="rr" class="rot rr" aria-label="right">›</button>
+<div class="tools">
+  <button id="bDetail" aria-pressed="false" hidden></button>
+  <button id="bReset"></button>
+</div>
+<div class="foot"><div class="note-src" id="src"></div><div class="hint" id="hint"></div></div>
+<div id="load"><div class="t"></div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">0%</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const META = {"near": [-23.0, -12.5, 32.0, 15.5], "ext": {"groups": {"gnear": {"tex": "T_gnear", "S": 1.5830078125}, "gfar": {"tex": "T_gfar", "S": 0.80615234375}, "house": {"tex": "T_house", "S": 1.7235136032104492}, "fence": {"tex": "T_fence", "S": 1.1898071765899658}, "site": {"tex": "T_site", "S": 2.7504706382751465}, "plants": {"tex": "T_plants", "S": 0.5}}}, "trees": {"S": 3.146190643310547, "types": {"A_island_tree_01": {"leaf": "T_leaf_A_island_tree_01", "bark": "T_bark_A_island_tree_01"}, "A_island_tree_02": {"leaf": "T_leaf_A_island_tree_02", "bark": "T_bark_A_island_tree_02"}, "A_tree_small_02": {"leaf": "T_leaf_A_tree_small_02", "bark": "T_bark_A_tree_small_02"}, "A_fir_sapling_medium": {"leaf": "T_leaf_A_fir_sapling_medium", "bark": "T_bark_A_fir_sapling_medium"}}}, "f1": {"int": {"tex": "T_f1_int", "S": 1.0731925964355469}, "ground": {"tex": "T_f1_ground", "S": 0.5}}, "f2": {"int": {"tex": "T_f2_int", "S": 1.0812513828277588}, "ground": {"tex": "T_f2_ground", "S": 0.5}}, "skyS": 3.371264934539795, "skyRot": 0, "tone": {"ext": {"map": "aces", "exp": 1.0090756983044573}, "int": {"map": "none", "exp": 1.0}}};
+const LABELS = {"f1":[{"t":"1-1 门厅\n5.6 平米\n2.81×2.00","p":[18.935,0.38,2.15],"k":"room"},{"t":"1-2 锅炉房\n7.7 平米\n4.14×1.87","p":[17.29,0.38,4.41],"k":"room"},{"t":"1-3 卧室\n12.7 平米\n4.00×3.18","p":[13.8,0.38,3.77],"k":"room"},{"t":"1-4 卧室\n10.4 平米\n4.00×2.61","p":[13.8,0.38,0.675],"k":"room"},{"t":"1-5 厨房\n16.0 平米\n4.00×4.00","p":[13.34,0.38,-2.83],"k":"room"},{"t":"1-6 客厅\n20.7 平米\n4.00×5.17","p":[13.8,0.38,-7.615],"k":"room"},{"t":"1-7 卧室\n16.6 平米\n4.14×4.00","p":[18.27,0.38,-8.2],"k":"room"},{"t":"1-8 大卫生间\n11.8 平米\n2.78×4.23","p":[18.95,0.38,-3.935],"k":"room"},{"t":"1-9\n汗蒸前卫生间(淋浴)\n1.7 平米","p":[19.395,0.38,-1.22],"k":"room"},{"t":"1-10\n汗蒸房\n2.3 平米","p":[19.395,0.38,-0.19],"k":"room"},{"t":"1-11\n沿墙小厕所\n2.0 平米","p":[17.93,0.38,-0.395],"k":"room"},{"t":"1-12 走廊 11.1 平米 1.21×9.14","p":[16.805,0.38,-0.85],"k":"room"},{"t":"L形水泥台面","p":[15.49,1.28,-2.64],"k":"note"},{"t":"下水口 · 排水立管","p":[19.79,0.38,-5.54],"k":"note"},{"t":"石台 1.74×0.5×0.45","p":[19.39,0.83,0.56],"k":"note"},{"t":"马桶位","p":[17.94,0.81,-1.34],"k":"note"},{"t":"蒸汽机位(高处)","p":[17.94,0.38,0.51],"k":"note"},{"t":"顶上排风口(橙色风阀)","p":[19.74,0.38,-1.04],"k":"note"},{"t":"补灰","p":[17.69,0.38,-9.49],"k":"note"},{"t":"后门廊地坪 6×3.6","p":[9.6,0.23,-2.84],"k":"note"},{"t":"门廊顶棚 9 m","p":[8.2,0.03,1.76],"k":"note"},{"t":"地沟暖气","p":[12.64,0.38,-2.59],"k":"note"},{"t":"地窖口 0.7×1.0","p":[19.24,0.38,4.76],"k":"note"},{"t":"燃气锅炉","p":[17.74,0.38,4.06],"k":"note"},{"t":"正门 0.95×2.10","p":[20.12,0.387,2.285],"k":"open"},{"t":"横条高窗 1.20×0.45 台高1.60","p":[20.12,0.387,-3.39],"k":"open"},{"t":"窄窗 0.45×1.20","p":[19.82,0.387,-4.415],"k":"open"},{"t":"窗 1.30×1.40 台高0.85","p":[20.12,0.387,-7.49],"k":"open"},{"t":"窗 1.20×1.40 台高0.85","p":[12.02,0.387,3.9],"k":"open"},{"t":"窗 1.20×1.40 台高0.85","p":[12.02,0.387,0.36],"k":"open"},{"t":"双扇玻璃门 1.70×2.10","p":[12.02,0.387,-2.59],"k":"open"},{"t":"窗 1.20×1.40 台高0.85","p":[12.02,0.387,-7.3],"k":"open"},{"t":"门→车棚 0.90×2.05","p":[19.59,0.387,4.63],"k":"open"},{"t":"小窗 0.70×0.60 台高1.15","p":[17.99,0.387,4.405],"k":"open"},{"t":"窗 1.03×1.30 台高1.00","p":[13.985,0.387,-9.29],"k":"open"},{"t":"门洞 0.75×2.10","p":[15.58,0.387,2.685],"k":"open"},{"t":"门洞 0.80×2.10","p":[15.58,0.387,0.71],"k":"open"},{"t":"门洞 0.80×2.10","p":[15.58,0.387,-4.29],"k":"open"},{"t":"门洞 0.80×2.10","p":[15.58,0.387,-5.49],"k":"open"},{"t":"白色PVC门 0.80×2.05","p":[19.69,0.387,2.33],"k":"open"},{"t":"门洞 0.65×2.00","p":[18.865,0.387,-2.46],"k":"open"},{"t":"门洞 0.90×2.10","p":[16.79,0.387,-6.84],"k":"open"},{"t":"敞口 1.23 无门","p":[17.19,0.387,1.785],"k":"open"},{"t":"门洞 0.70×2.00","p":[17.19,0.387,-0.29],"k":"open"},{"t":"门洞 0.80×2.10","p":[17.19,0.387,-2.94],"k":"open"},{"t":"门洞 0.65×1.95","p":[18.865,0.387,-1.41],"k":"open"},{"t":"车棚侧","p":[16.07,0.03,6.76],"k":"note"},{"t":"临街正面 · 正门","p":[21.49,0.03,-3.74],"k":"note"},{"t":"后院","p":[10.5,0.03,-8.24],"k":"note"},{"t":"外楼梯侧","p":[13.14,0.03,-11.6],"k":"note"}],"f2":[{"t":"西大间\n43.4 平米\n北段3.5×8.9 + 南段4.2×2.9","p":[13.49,3.66,-1.84],"k":"room"},{"t":"东大间\n38.3 平米\n北段2.8×9.2 + 南段4.2×2.9","p":[18.84,3.66,-1.84],"k":"room"},{"t":"卫生间\n5.2 平米\n2.0×2.6","p":[16.4,3.66,1.0],"k":"room"},{"t":"储物间\n10.1 平米\n2.0×5.1","p":[16.4,3.66,-3.84],"k":"room"},{"t":"短过道\n2.4 平米\n宽1.2","p":[16.44,3.66,-6.19],"k":"room"},{"t":"入口门厅\n15.3 平米\n4.2×3.6","p":[13.44,3.66,-7.89],"k":"room"},{"t":"左手间\n13.8 平米\n4.2×3.3","p":[18.19,3.66,-7.99],"k":"room"},{"t":"净高<2.0 m","p":[19.97,3.664,2.76],"k":"note"},{"t":"净高<2.0 m","p":[19.97,3.664,-5.24],"k":"note"},{"t":"净高<2.0 m","p":[12.17,3.664,2.76],"k":"note"},{"t":"净高<2.0 m","p":[12.17,3.664,-5.24],"k":"note"},{"t":"冷热水管头 · Ø100排风口","p":[16.49,3.664,4.04],"k":"note"},{"t":"露砖柱(6根)","p":[17.99,3.664,-5.54],"k":"note"},{"t":"配电箱","p":[15.79,3.664,-9.64],"k":"note"},{"t":"矮窗 1.60×0.45 台高0.85","p":[20.12,3.667,-1.0],"k":"open"},{"t":"矮窗 1.60×0.45 台高0.85","p":[20.12,3.667,-3.4],"k":"open"},{"t":"矮窗 1.60×0.45 台高0.85","p":[12.02,3.667,-1.0],"k":"open"},{"t":"矮窗 1.60×0.45 台高0.85","p":[12.02,3.667,-3.4],"k":"open"},{"t":"山墙窗 1.00×0.55 台高1.30","p":[17.5,3.667,4.36],"k":"open"},{"t":"山墙窗 1.00×0.55 台高1.30","p":[15.3,3.667,4.36],"k":"open"},{"t":"山墙窗 1.00×0.55 台高1.25","p":[16.84,3.667,-9.2],"k":"open"},{"t":"入户门 0.90×2.05","p":[14.74,3.667,-9.515],"k":"open"},{"t":"车棚侧","p":[16.07,0.03,6.76],"k":"note"},{"t":"临街正面 · 正门","p":[21.49,0.03,-3.74],"k":"note"},{"t":"后院","p":[10.5,0.03,-8.24],"k":"note"},{"t":"外楼梯侧","p":[16.84,3.6,-11.2],"k":"note"}],"ext":[]};
+const SIZES = {"T_gnear": 330579, "T_gfar": 181616, "T_house": 487174, "T_fence": 391213, "T_site": 142278, "T_plants": 403898, "ext_geo": 427220, "T_leaf_A_island_tree_01": 105363, "T_bark_A_island_tree_01": 31541, "T_leaf_A_island_tree_02": 163489, "T_bark_A_island_tree_02": 29323, "T_leaf_A_tree_small_02": 193355, "T_bark_A_tree_small_02": 28404, "T_leaf_A_fir_sapling_medium": 136150, "T_bark_A_fir_sapling_medium": 25946, "trees_geo": 502088, "T_f1_int": 534750, "T_f1_ground": 67113, "f1_geo": 50752, "T_f2_int": 515020, "T_f2_ground": 67054, "f2_geo": 75156, "T_sky": 80690};
+
+// ---------------------------------------------------------------- language
+let LANG = 'uk'; try { LANG = localStorage.getItem('tourLang') === 'zh' ? 'zh' : 'uk'; } catch (e) {}
+const UI = {
+  zh: { title: '这套房子 · 3D', page: '3D 模型', seg: { ext: '外观', f1: '一楼', f2: '二楼' }, show: '显示细节', hide: '隐藏细节', reset: '回到默认视角',
+        hint: '单指转动 · 双指缩放 · 双指拖动平移', hintD: '放大到房间附近，会显示门窗尺寸', load: '正在加载模型', fail: '加载失败，请刷新再试',
+        back: '← 返回', lang: 'Українська',
+        notes: { ext: '外观按现场照片和雷达扫描。', f1: '一楼按技术护照尺寸。', f2: '二楼阁楼，两个长间中间夹卫生间。' } },
+  uk: { title: 'Будинок · 3D', page: '3D-модель', seg: { ext: 'Ззовні', f1: '1 поверх', f2: '2 поверх' }, show: 'Показати деталі', hide: 'Сховати деталі', reset: 'Початковий вигляд',
+        hint: 'Один палець — обертати · два — масштаб і зсув', hintD: 'Наблизьте до кімнати — з’являться розміри вікон і дверей', load: 'Завантаження моделі', fail: 'Не вдалося завантажити, оновіть сторінку',
+        back: '← Назад', lang: '中文',
+        notes: { ext: 'Зовнішній вигляд — за фото з ділянки та лазерним скануванням.', f1: '1 поверх — розміри за техпаспортом.', f2: '2 поверх — мансарда: дві довгі кімнати, між ними санвузол.' } },
+};
+const DICT = [
+  ['汗蒸前卫生间(淋浴)', 'Душова перед хамамом'], ['大卫生间', 'Ванна'], ['沿墙小厕所', 'Туалет'], ['汗蒸房', 'Хамам'], ['锅炉房', 'Котельня'],
+  ['入口门厅', 'Вхідний хол'], ['门厅', 'Передпокій'], ['卧室', 'Спальня'], ['厨房', 'Кухня'], ['客厅', 'Вітальня'], ['走廊', 'Коридор'],
+  ['西大间', 'Західна кімната'], ['东大间', 'Східна кімната'], ['卫生间', 'Санвузол'], ['储物间', 'Комора'], ['短过道', 'Прохід'], ['左手间', 'Кімната'],
+  ['北段', 'північна частина '], ['南段', 'південна '], ['宽', 'ширина '],
+  ['L形水泥台面', 'Г-подібна бетонна стільниця'], ['下水口', 'Злив'], ['排水立管', 'каналізаційний стояк'], ['石台', 'Кам’яна лава'],
+  ['马桶位', 'Місце для унітаза'], ['蒸汽机位(高处)', 'Парогенератор (вгорі)'], ['顶上排风口(橙色风阀)', 'Витяжка в стелі (помаранчевий клапан)'],
+  ['补灰', 'Підмазана штукатурка'], ['后门廊地坪', 'Підлога тераси'], ['门廊顶棚', 'Навіс тераси'], ['地沟暖气', 'Внутрішньопідлогові конвектори'],
+  ['地窖口', 'Люк у погріб'], ['燃气锅炉', 'Газовий котел'], ['临街正面 · 正门', 'Фасад на вулицю · вхід'], ['正门', 'Вхідні двері'],
+  ['横条高窗', 'Високе вузьке вікно'], [' 台高', ', підвіконня '], ['窄窗', 'Вузьке вікно'], ['双扇玻璃门', 'Двостулкові скляні двері'],
+  ['门→车棚', 'Двері до навісу'], ['小窗', 'Мале вікно'], ['矮窗', 'Низьке вікно'], ['山墙窗', 'Вікно у фронтоні'], ['入户门', 'Вхідні двері'],
+  ['门洞', 'Дверний проріз'], ['白色PVC门', 'Білі ПВХ двері'], ['敞口', 'Відкритий проріз'], ['无门', 'без дверей'],
+  ['车棚侧', 'Бік навісу для авто'], ['后院 · 果树', 'Задній двір · сад'], ['临街 · 大门', 'Вулиця · вхід'], ['车棚', 'Навіс для авто'],
+  ['后院', 'Задній двір'], ['外楼梯侧', 'Зовнішні сходи'], ['净高', 'Висота '], ['冷热水管头', 'Виводи гарячої і холодної води'],
+  ['Ø100排风口', 'витяжка Ø100'], ['露砖柱(6根)', 'Відкриті цегляні стовпи (6 шт.)'], ['配电箱', 'Електрощит'], ['窗', 'Вікно'],
+].sort((a, b) => b[0].length - a[0].length);
+function tr(s) {
+  if (LANG !== 'uk') return s;
+  let r = s; for (const [a, b] of DICT) if (r.includes(a)) r = r.split(a).join(b);
+  return r.replace(/ m$/, ' м').replace(/\s+/g, ' ').trim();
+}
+const allLabs = [];
+function paintLab(el) {
+  const z = el._zh;
+  if (z.room) {
+    el.querySelector('b').textContent = tr(z.name);
+    el.querySelectorAll('i').forEach((n, i) => n.textContent = tr(z.more[i]));
+  } else el.textContent = tr(z.text);
+}
+function applyLang() {
+  const t = UI[LANG];
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'uk'; document.title = t.page;
+  document.getElementById('ttl').textContent = t.title;
+  document.querySelectorAll('.seg button').forEach(b => b.textContent = t.seg[b.dataset.v]);
+  document.getElementById('back').textContent = t.back; document.getElementById('lang').textContent = t.lang;
+  const bD = document.getElementById('bDetail'); bD.textContent = bD.getAttribute('aria-pressed') === 'true' ? t.hide : t.show;
+  document.getElementById('bReset').textContent = t.reset;
+  document.getElementById('hint').textContent = document.body.classList.contains('detail') ? t.hintD : t.hint;
+  document.querySelector('#load .t').textContent = t.load;
+  if (typeof current !== 'undefined') document.getElementById('src').textContent = t.notes[current] || '';
+  allLabs.forEach(paintLab);
+}
+document.getElementById('lang').addEventListener('click', () => {
+  LANG = LANG === 'uk' ? 'zh' : 'uk'; try { localStorage.setItem('tourLang', LANG); } catch (e) {}
+  applyLang(); if (window.__v) window.__v.redraw();
+});
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+renderer.setPixelRatio(DPR);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+const labelR = new CSS2DRenderer(); labelR.domElement.style.position = 'fixed'; labelR.domElement.style.inset = '0';
+labelR.domElement.style.pointerEvents = 'none'; view.appendChild(labelR.domElement);
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0xc9d6e2);
+scene.background = SKY.clone();
+scene.fog = new THREE.Fog(SKY.clone(), 110, 330);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 900);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.2;
+controls.rotateSpeed = 1.6; controls.zoomSpeed = 1.2; controls.panSpeed = 1.2;
+let dirty = 2; const redraw = () => { dirty = 2; };
+controls.addEventListener('change', redraw);
+controls.maxPolarAngle = Math.PI * 0.485; controls.screenSpacePanning = true;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+
+// three.js frame: x = east, y = up, z = south
+const VIEWS = {
+  ext: { target: [6, 0, -1], wide: [-34, 40, 42], tall: [-43, 52, 54], min: 5, max: 150, tone: META.tone.ext },
+  f1:  { target: [16.1, 0.4, -2.4], wide: [31, 21, 10], tall: [20, 30, 15], min: 4, max: 70, tone: META.tone.int },
+  f2:  { target: [16.1, 3.6, -2.4], wide: [31, 24, 10], tall: [20, 33, 15], min: 4, max: 70, tone: META.tone.int },
+};
+const groups = {}; const loaded = {}; const openLabs = {}; let current = 'ext';
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h); labelR.setSize(w, h);
+  camera.aspect = w / h; camera.fov = w < h ? 50 : 42; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', () => { resize(); redraw(); }); resize();
+
+function setCam(v) {
+  const c = VIEWS[v]; const tall = window.innerWidth < window.innerHeight;
+  controls.target.set(...c.target); camera.position.set(...(tall ? c.tall : c.wide));
+  controls.minDistance = c.min; controls.maxDistance = c.max; controls.update();
+}
+function setTone(v) {
+  const t = VIEWS[v].tone;
+  renderer.toneMapping = t.map === 'agx' ? THREE.AgXToneMapping : (t.map === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping);
+  renderer.toneMappingExposure = t.exp;
+}
+
+// ---------------------------------------------------------------- embedded assets (base64 in side .js files, loaded on demand)
+window.__A = window.__A || {};
+const PACKS = {"ext": ["d_ext.js"], "f1": ["d_f1.js"], "f2": ["d_f2.js"]};          // pack name -> [file, bytes]
+const packLoaded = {};
+function loadPack(name, prog) {
+  if (packLoaded[name]) return packLoaded[name];
+  const files = PACKS[name];
+  packLoaded[name] = files.reduce((p, f, i) => p.then(() => new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = f;
+    el.onload = () => { prog && prog((i + 1) / files.length); res(); };
+    el.onerror = () => rej(new Error('pack ' + f)); document.head.appendChild(el);
+  })), Promise.resolve());
+  return packLoaded[name];
+}
+function b64(name) { const s = window.__A[name]; if (!s) throw new Error('asset ' + name); return s; }
+function bytes(name) {
+  const bin = atob(b64(name)); const n = bin.length; const u = new Uint8Array(n);
+  for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+const MIME = {"T_gnear": "image/jpeg", "T_gfar": "image/jpeg", "T_house": "image/jpeg", "T_fence": "image/jpeg", "T_site": "image/jpeg", "T_plants": "image/jpeg", "ext_geo": "model/gltf-binary", "T_leaf_A_island_tree_01": "image/png", "T_bark_A_island_tree_01": "image/jpeg", "T_leaf_A_island_tree_02": "image/png", "T_bark_A_island_tree_02": "image/jpeg", "T_leaf_A_tree_small_02": "image/png", "T_bark_A_tree_small_02": "image/jpeg", "T_leaf_A_fir_sapling_medium": "image/png", "T_bark_A_fir_sapling_medium": "image/jpeg", "trees_geo": "model/gltf-binary", "T_f1_int": "image/jpeg", "T_f1_ground": "image/jpeg", "f1_geo": "model/gltf-binary", "T_f2_int": "image/jpeg", "T_f2_ground": "image/jpeg", "f2_geo": "model/gltf-binary", "T_sky": "image/jpeg"};
+async function texture(name, srgb = true, flip = false) {
+  const img = new Image(); img.src = 'data:' + MIME[name] + ';base64,' + b64(name);
+  await img.decode();
+  const t = new THREE.Texture(img); t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = maxAniso; t.needsUpdate = true; return t;
+}
+try { window.createImageBitmap = undefined; } catch (e) {}
+const draco = new DRACOLoader(); draco.setDecoderPath('./draco/');
+const gltfL = new GLTFLoader(); gltfL.setDRACOLoader(draco);
+async function glb(name) { const buf = bytes(name); return new Promise((res, rej) => gltfL.parse(buf, '', g => res(g.scene), rej)); }
+
+function baked(tex, S) {
+  const m = new THREE.MeshBasicMaterial({ map: tex });
+  m.color.setRGB(S, S, S, THREE.LinearSRGBColorSpace);
+  return m;
+}
+let envTex = null;
+function glassMat() {
+  return new THREE.MeshStandardMaterial({ color: 0x0d1115, roughness: 0.05, metalness: 0.0, envMap: envTex, envMapIntensity: 1.1 });
+}
+
+// ---------------------------------------------------------------- builders
+async function buildExt(prog) {
+  const g = new THREE.Group();
+  const E = META.ext;
+  const names = Object.keys(E.groups);
+  let done = 0; const step = () => prog(0.55 + 0.45 * (++done / (names.length + 4)));
+  await loadPack('ext', f => prog(0.5 * f));
+  const [geo, sky] = await Promise.all([glb('ext_geo'), texture('T_sky', true, true)]);
+  step();
+  // sky dome (same HDRI as the renders, rotated like the Blender world)
+  sky.mapping = THREE.EquirectangularReflectionMapping;
+  const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromEquirectangular(sky).texture;
+  sky.mapping = THREE.UVMapping;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, depthWrite: false }));
+  dome.material.color.setRGB(META.skyS, META.skyS, META.skyS, THREE.LinearSRGBColorSpace);
+  dome.rotation.y = META.skyRot; dome.renderOrder = -1; g.add(dome);
+  const texs = {};
+  await Promise.all(names.map(async k => { texs[k] = await texture(E.groups[k].tex); step(); }));
+  geo.traverse(o => {
+    if (!o.isMesh) return;
+    const k = o.name.replace(/^G_/, '').replace(/_\d+$/, '');
+    if (k === 'glass') { o.material = glassMat(); return; }
+    const G = E.groups[k]; if (!G) { console.warn('no group', o.name); return; }
+    o.material = baked(texs[k], G.S);
+    if (k === 'gfar') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = 2; o.material.polygonOffsetUnits = 2; }
+  });
+  g.add(geo);
+  try { addTufts(g, texs.gnear.image, E.groups.gnear.S, META.near); } catch (e) { console.warn('tufts', e); }
+  // trees: decimated wood + leaf cards, light baked into vertex colours
+  const T = META.trees;
+  const tg = await glb('trees_geo'); step();
+  const tt = {};
+  await Promise.all(Object.entries(T.types).map(async ([k, v]) => {
+    tt[k] = { leaf: await texture(v.leaf), bark: v.bark ? await texture(v.bark) : null };
+  }));
+  tg.traverse(o => {
+    if (!o.isMesh) return;
+    const kind = o.name.startsWith('T_leaves') ? 'leaves' : 'wood';
+    const key = Object.keys(T.types).find(k => o.name.includes(k)); if (!key) return;
+    const t = tt[key]; const S = T.S;
+    if (kind === 'leaves') {
+      o.material = new THREE.MeshBasicMaterial({ map: t.leaf, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
+    } else {
+      o.material = new THREE.MeshBasicMaterial({ map: t.bark, vertexColors: true });
+    }
+    o.material.color.setRGB(S, S, S, THREE.LinearSRGBColorSpace);
+  });
+  g.add(tg); step();
+  return g;
+}
+
+// a few thousand grass tufts on the lawn, tinted with the baked ground colour under each one (instanced)
+function tuftTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    const bx = 10 + rnd() * 108, lean = (rnd() - 0.5) * 50, h = 50 + rnd() * 74, w = 1.4 + rnd() * 2.2;
+    const l = 150 + rnd() * 105, gr = Math.min(255, l * (1.02 + rnd() * 0.08));
+    x.fillStyle = `rgb(${(l * 0.92) | 0},${gr | 0},${(l * 0.7) | 0})`;
+    x.beginPath(); x.moveTo(bx - w, 128); x.quadraticCurveTo(bx + lean * 0.3, 128 - h * 0.6, bx + lean, 128 - h);
+    x.quadraticCurveTo(bx + lean * 0.3 + w * 0.3, 128 - h * 0.6, bx + w, 128); x.closePath(); x.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+}
+function addTufts(g, img, S, near) {
+  const W = 512, H = Math.round(512 * img.height / img.width);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, W, H); const px = cx.getImageData(0, 0, W, H).data;
+  const [x0, y0, x1, y1] = near; const N = 4500;
+  const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const geo = new THREE.BufferGeometry();
+  const a = quad.clone(), b = quad.clone().rotateY(Math.PI / 2);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([...a.attributes.position.array, ...b.attributes.position.array], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([...a.attributes.uv.array, ...b.attributes.uv.array], 2));
+  geo.setIndex([...a.index.array, ...Array.from(b.index.array, i => i + 4)]);
+  const mat = new THREE.MeshBasicMaterial({ map: tuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+  const im = new THREE.InstancedMesh(geo, mat, N);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(); let n = 0, tries = 0;
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  while (n < N && tries < N * 12) {
+    tries++;
+    const bx = x0 + rnd() * (x1 - x0), by = y0 + rnd() * (y1 - y0);
+    const u = (bx - x0) / (x1 - x0), v = (by - y0) / (y1 - y0);
+    const i = ((Math.min(H - 1, Math.floor((1 - v) * H)) * W) + Math.min(W - 1, Math.floor(u * W))) * 4;
+    const r = px[i], gg = px[i + 1], bb = px[i + 2];
+    if (!(gg > r * 1.04 && gg > bb * 1.2 && gg > 60)) continue;     // lawn only
+    const s = 0.14 + rnd() * 0.2;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI);
+    m4.compose(new THREE.Vector3(bx, 0.0, -by), q, new THREE.Vector3(s * 1.3, s, s * 1.3));
+    im.setMatrixAt(n, m4);
+    col.setRGB(lin(r) * S * 0.82, lin(gg) * S * 0.82, lin(bb) * S * 0.82, THREE.LinearSRGBColorSpace);
+    im.setColorAt(n, col); n++;
+  }
+  im.count = n; im.frustumCulled = false; im.name = 'tufts'; g.add(im); window.__tufts = im;
+}
+
+async function buildFloor(v, prog) {
+  const g = new THREE.Group(); const F = META[v];
+  await loadPack(v, f => prog(0.3 * f));
+  const geo = await glb(v + '_geo'); prog(0.4);
+  const texs = {};
+  await Promise.all(Object.keys(F).map(async k => { texs[k] = await texture(F[k].tex); }));
+  prog(0.9);
+  geo.traverse(o => {
+    if (!o.isMesh) return;
+    const k = o.name.replace(/^G_f\d_/, '').replace(/_\d+$/, '');
+    if (k === 'glass') { o.material = new THREE.MeshBasicMaterial({ color: 0xcfe3ee, transparent: true, opacity: 0.28, depthWrite: false }); return; }
+    o.material = baked(texs[k], F[k].S);
+  });
+  g.add(geo);
+  return g;
+}
+
+function makeLabels(v, g) {
+  const list = (LABELS[v] || []);
+  for (const L of list) {
+    const lines = L.t.split('\n');
+    const el = document.createElement('div'); el.className = 'lab ' + L.k;
+    if (L.k === 'room') {
+      let name = lines[0], rest = lines.slice(1);
+      if (v === 'f1') {
+        if (lines.length === 1) { const m = name.match(/^(\S+)\s+(\S+)\s+(\S+ 平米)\s+(.*)$/); if (m) { name = m[2]; rest = [m[3], m[4]]; } }
+        else if (/^\d+-\d+$/.test(name)) { name = lines[1]; rest = lines.slice(2); }
+        else name = name.replace(/^\d+-\d+\s+/, '');
+      }
+      const area = rest.find(s => /平米/.test(s)) || '';
+      const a = parseFloat((area.match(/[\d.]+/) || ['99'])[0]);
+      if (a < 3) el.classList.add('small');
+      if (name === '走廊') L.p = [L.p[0], L.p[1], -4.3];
+      const more = rest.filter(s => s !== area);
+      el.innerHTML = '<b></b><span></span>' + more.map(() => '<i></i>').join('');
+      el.querySelector('span').textContent = area.replace(' 平米', ' m²').replace('平米', 'm²');
+      el._zh = { room: true, name, more };
+    } else {
+      el._zh = { text: lines.join(' ') };
+      if (/^(车棚侧|临街正面|后院|外楼梯侧)/.test(L.t)) el.className = 'lab side';
+    }
+    paintLab(el); allLabs.push(el);
+    const o = new CSS2DObject(el); o.position.set(L.p[0], L.p[1] + 0.05, L.p[2]); g.add(o);
+    if (L.k === 'open') (openLabs[v] = openLabs[v] || []).push(o);
+  }
+  if (v === 'ext') {
+    for (const [t, p] of [['临街 · 大门', [29.6, 2.8, 6.0]], ['后院 · 果树', [-5, 4.5, 2]], ['车棚', [16, 3.6, 8]]]) {
+      const el = document.createElement('div'); el.className = 'lab side'; el._zh = { text: t }; paintLab(el); allLabs.push(el);
+      const o = new CSS2DObject(el); o.position.set(...p); g.add(o);
+    }
+  }
+}
+
+function load(v, onProg) {
+  if (loaded[v]) return loaded[v];
+  const p = onProg || (() => {});
+  loaded[v] = (v === 'ext' ? buildExt(p) : buildFloor(v, p)).then(g => {
+    makeLabels(v, g);
+    g.visible = false; g.traverse(o => { if (o.isCSS2DObject) o.visible = false; });
+    scene.add(g); groups[v] = g;
+    renderer.compile(scene, camera); redraw();
+    return g;
+  });
+  return loaded[v];
+}
+
+const fill = document.getElementById('fill'), pct = document.getElementById('pct'), loadEl = document.getElementById('load');
+function progress(f) { f = Math.max(0, Math.min(1, f)); fill.style.width = (f * 100).toFixed(0) + '%'; pct.textContent = (f * 100).toFixed(0) + '%'; }
+function showLoader(on) { loadEl.style.display = on ? 'flex' : 'none'; loadEl.style.opacity = on ? 1 : 0; }
+
+const bDetail = document.getElementById('bDetail');
+const srcNote = document.getElementById('src');
+async function show(v) {
+  current = v;
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'));
+  bDetail.hidden = v === 'ext'; srcNote.textContent = UI[LANG].notes[v];
+  if (!groups[v]) { showLoader(true); progress(0); await load(v, progress); showLoader(false); }
+  for (const k in groups) {
+    groups[k].visible = (k === v);
+    groups[k].traverse(o => { if (o.isCSS2DObject) o.visible = (k === v); });
+  }
+  const ext = v === 'ext';
+  scene.fog.near = ext ? 110 : 60; scene.fog.far = ext ? 330 : 200;
+  scene.background = ext ? SKY.clone() : new THREE.Color(0xdfe3e6);
+  scene.fog.color.copy(scene.background);
+  setTone(v); setCam(v); redraw();
+}
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+const hint = document.getElementById('hint');
+bDetail.addEventListener('click', () => {
+  const on = bDetail.getAttribute('aria-pressed') !== 'true';
+  bDetail.setAttribute('aria-pressed', on ? 'true' : 'false'); bDetail.textContent = on ? UI[LANG].hide : UI[LANG].show;
+  hint.textContent = on ? UI[LANG].hintD : UI[LANG].hint; hint.style.opacity = 1;
+  document.body.classList.toggle('detail', on); redraw();
+});
+document.getElementById('bReset').addEventListener('click', () => { setCam(current); redraw(); });
+// hold the side arrows to turn around the model
+for (const [id, d] of [['rl', -1], ['rr', 1]]) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); hint.style.opacity = 0; controls.autoRotateSpeed = d * 14; controls.autoRotate = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { controls.autoRotate = false; });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+applyLang();
+renderer.domElement.addEventListener('pointerdown', () => { hint.style.opacity = 0; }, { once: true });
+
+const _wp = new THREE.Vector3();
+function updateOpenLabels() {
+  const on = document.body.classList.contains('detail');
+  for (const o of (openLabs[current] || [])) {
+    o.getWorldPosition(_wp);
+    o.element.style.visibility = on && _wp.distanceTo(camera.position) < 17 ? 'visible' : 'hidden';
+  }
+}
+const ft = []; let last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  if (controls.update()) dirty = 2;
+  if (!dirty) { last = now; return; }      // static view: no redraw
+  ft.push(now - last); last = now; if (ft.length > 120) ft.shift();
+  dirty--;
+  updateOpenLabels();
+  if (window.__tufts) window.__tufts.visible = camera.position.distanceTo(controls.target) < 26;
+  renderer.render(scene, camera); labelR.render(scene, camera);
+});
+window.__v = { camera, controls, renderer, scene, ft, show, redraw };
+
+const initial = (location.hash || '#ext').slice(1);
+show(VIEWS[initial] ? initial : 'ext').then(() => {
+  window.__ready = true;
+  const rest = ['f1', 'f2', 'ext'].filter(k => k !== initial);
+  setTimeout(() => rest.reduce((p, k) => p.then(() => load(k)), Promise.resolve()).catch(e => console.error(e)), 1500);
+}).catch(e => { document.querySelector('#load .t').textContent = UI[LANG].fail; console.error(e); });
+
+</script>
+</body>
+</html>
