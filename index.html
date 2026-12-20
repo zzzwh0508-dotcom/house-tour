@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Віртуальний тур · 全景看房</title>
 <style>
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
   html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #view { position: fixed; inset: 0; touch-action: none; }
   #view canvas { display: block; width: 100%; height: 100%; }
@@ -27,6 +29,16 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
 <body>
+<script>
+(function(){
+  var stop = function(e){ if (e.touches && e.touches.length > 1) { e.preventDefault(); return; } var t = e.target; if (t && t.closest && (t.closest('.list') )) return; e.preventDefault(); };
+  document.addEventListener('touchmove', stop, { passive: false });
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive: false });
+  try { history.pushState(null, '', location.href); window.addEventListener('popstate', function(){ history.pushState(null, '', location.href); }); } catch (e) {}
+})();
+</script>
+
 <div id="view"></div>
 <div class="bar top">
   <div class="tabs" id="tabs"></div>
