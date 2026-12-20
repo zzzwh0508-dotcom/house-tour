@@ -24,6 +24,10 @@
   .list button.on { background: #fff; color: #111; border-color: #fff; font-weight: 600; }
   .hint { text-align: center; font-size: 12px; color: #ccc; margin-bottom: 8px; text-shadow: 0 1px 2px #000; }
   .lang { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 58px); pointer-events: auto; border: 1px solid rgba(255,255,255,.6); background: rgba(20,20,20,.7); color: #fff; font-size: 14px; padding: 6px 10px; border-radius: 16px; font-family: inherit; }
+  .rot { position: fixed; top: 50%; transform: translateY(-50%); width: 54px; height: 76px; z-index: 6; border: 0; border-radius: 14px; background: rgba(20,20,20,.45); color: #fff; font-size: 38px; line-height: 1; font-family: inherit; touch-action: none; }
+  .rl { left: 8px; } .rr { right: 8px; }
+  .gyro { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 98px); pointer-events: auto; border: 1px solid rgba(255,255,255,.6); background: rgba(20,20,20,.7); color: #fff; font-size: 14px; padding: 6px 10px; border-radius: 16px; font-family: inherit; }
+  .gyro.on { background: #fff; color: #111; }
   #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 9; font-size: 15px; color: #ccc; background: rgba(0,0,0,.35); pointer-events: none; transition: opacity .3s; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
@@ -44,11 +48,13 @@
   <div class="tabs" id="tabs"></div>
   <div class="here" id="here"></div>
   <button id="lang" class="lang"></button>
+  <button id="gyro" class="gyro"></button>
 </div>
 <div class="bar bottom">
   <div class="hint" id="hint">手指拖动四周看 · 点地上的箭头走过去</div>
   <div class="list" id="list"></div>
 </div>
+<button id="rl" class="rot rl" aria-label="left">‹</button><button id="rr" class="rot rr" aria-label="right">›</button>
 <div id="load">加载中…</div>
 <script>window.PANO = {"points": [{"key": "e1_gate", "floor": "out", "name": "临街大门外", "lookDeg": -80, "links": [{"to": "e2_front", "az": -1.1549845377702683, "label": "进院子", "dist": 4.21}]}, {"key": "e2_front", "floor": "out", "name": "前院", "lookDeg": -105, "links": [{"to": "e1_gate", "az": 2.64405971468487, "label": "大门", "dist": 6.6}, {"to": "f1_hall", "az": -2.272421546448578, "label": "进正门", "dist": 5.58}, {"to": "e4_landing", "az": -0.39479111969976155, "label": "外楼梯", "dist": 10.4}, {"to": "e3_porch", "az": -0.26171350240120506, "label": "绕到后院", "dist": 11.59}]}, {"key": "e3_porch", "floor": "out", "name": "后院门廊前", "lookDeg": 90, "links": [{"to": "e2_front", "az": 0.5493744847715509, "label": "绕到前院", "dist": 11.49}, {"to": "f1_kitchen", "az": 1.5427800603705781, "label": "进厨房", "dist": 6.78}]}, {"key": "e4_landing", "floor": "out", "name": "外楼梯顶平台", "lookDeg": -70, "links": [{"to": "f2_hall", "az": 3.108271657711547, "label": "进二楼", "dist": 0.6}, {"to": "e2_front", "az": 1.5745841874667375, "label": "下楼梯", "dist": 5.28}]}, {"key": "f1_hall", "floor": "f1", "name": "门厅", "lookDeg": -40, "links": [{"to": "e2_front", "az": 1.7052738967715773, "label": "出正门", "dist": 1.72}, {"to": "f1_corr", "az": -1.2468575920832548, "label": "走廊", "dist": 1.45}]}, {"key": "f1_corr", "floor": "f1", "name": "走廊中间", "lookDeg": 0, "links": [{"to": "f1_hall", "az": 2.9278051194319072, "label": "门厅", "dist": 3.11}, {"to": "f1_kitchen", "az": -0.276908839317758, "label": "厨房", "dist": 2.96}, {"to": "f1_bath", "az": 0.42562246833963147, "label": "大卫生间", "dist": 1.65}]}, {"key": "f1_kitchen", "floor": "f1", "name": "厨房", "lookDeg": -90, "links": [{"to": "f1_corr", "az": 1.1000941611025807, "label": "走廊", "dist": 2.54}, {"to": "e3_porch", "az": -1.8269477093605007, "label": "出后门廊", "dist": 2.17}]}, {"key": "f1_bath", "floor": "f1", "name": "大卫生间看汗蒸房", "lookDeg": 180, "links": [{"to": "f1_corr", "az": -1.3206719114876075, "label": "走廊", "dist": 1.41}]}, {"key": "f2_hall", "floor": "f2", "name": "入户门厅", "lookDeg": -165, "links": [{"to": "e4_landing", "az": 0.2573237149710893, "label": "出门到平台", "dist": 2.36}, {"to": "f2_west", "az": -2.922923707715852, "label": "西大间", "dist": 1.84}, {"to": "f2_east", "az": 2.37111875518243, "label": "东大间", "dist": 2.37}]}, {"key": "f2_west", "floor": "f2", "name": "西大间", "lookDeg": 170, "links": [{"to": "f2_hall", "az": 0.020405330686538378, "label": "入户门厅", "dist": 4.9}]}, {"key": "f2_east", "floor": "f2", "name": "东大间", "lookDeg": 0, "links": [{"to": "f2_hall", "az": -0.2613706374348689, "label": "入户门厅", "dist": 5.03}]}], "start": "e1_gate"};</script>
 <script type="module">
@@ -62,7 +68,7 @@ let LANG = 'uk'; try { LANG = localStorage.getItem('tourLang') || 'uk'; } catch 
 const T = s => (LANG === 'uk' && UK[s]) ? UK[s] : s;
 const HINT = { zh: '手指拖动四周看 · 点地上的箭头走过去', uk: 'Проведіть пальцем, щоб оглянутися · торкніться стрілки, щоб перейти' };
 const LOADT = { zh: '加载中…', uk: 'Завантаження…' };
-function applyLang() { document.documentElement.lang = LANG === 'uk' ? 'uk' : 'zh-CN'; document.getElementById('hint').textContent = HINT[LANG]; document.getElementById('load').textContent = LOADT[LANG]; document.getElementById('lang').textContent = LANG === 'uk' ? '中文' : 'Українська'; }
+function applyLang() { document.documentElement.lang = LANG === 'uk' ? 'uk' : 'zh-CN'; document.getElementById('hint').textContent = HINT[LANG]; document.getElementById('load').textContent = LOADT[LANG]; document.getElementById('lang').textContent = LANG === 'uk' ? '中文' : 'Українська'; if (typeof gyroText === 'function') try { gyroText(); } catch (_) {} }
 document.getElementById('lang').onclick = () => { LANG = LANG === 'uk' ? 'zh' : 'uk'; try { localStorage.setItem('tourLang', LANG); } catch (e) {} applyLang(); if (cur) { buildHotspots(cur); ui(); } };
 applyLang();
 
@@ -210,8 +216,33 @@ function tap(x, y) {
 
 function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize); resize();
+// ---- extra controls: hold arrows to turn, phone-motion mode, slow auto-turn until first touch
+let spin = 0, auto = 0.0015, gyroOn = false, g0 = null;
+const GYT = { zh: ['体感看', '体感：开'], uk: ['Рух телефоном', 'Рух: увімк.'] };
+const gyL = () => (typeof LANG !== 'undefined' ? LANG : 'zh');
+function gyroText() { const b = document.getElementById('gyro'); b.textContent = GYT[gyL()][gyroOn ? 1 : 0]; b.className = gyroOn ? 'gyro on' : 'gyro'; }
+gyroText();
+window.addEventListener('pointerdown', () => { auto = 0; }, true);
+for (const [id, d] of [['rl', 1], ['rr', -1]]) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); spin = d; auto = 0; try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { spin = 0; });
+}
+function onOri(e) {
+  if (e.alpha == null) return;
+  if (!g0) g0 = { a: e.alpha, lon: lon };
+  lon = g0.lon + (e.alpha - g0.a) * Math.PI / 180;
+  if (e.beta != null) lat = Math.max(-1.2, Math.min(1.2, (e.beta - 80) * Math.PI / 180));
+}
+document.getElementById('gyro').addEventListener('click', async () => {
+  auto = 0;
+  if (gyroOn) { gyroOn = false; window.removeEventListener('deviceorientation', onOri); gyroText(); return; }
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } } catch (_) { return; }
+  g0 = null; gyroOn = true; window.addEventListener('deviceorientation', onOri); gyroText();
+});
 function loop() {
   requestAnimationFrame(loop);
+  if (!gyroOn) lon += spin * 0.03 + auto;
   if (!dragging && (Math.abs(vel.x) > 1e-4 || Math.abs(vel.y) > 1e-4)) { lon += vel.x; lat = Math.max(-1.45, Math.min(1.45, lat + vel.y)); vel.x *= 0.92; vel.y *= 0.92; }
   camera.fov = fov; camera.updateProjectionMatrix();
   camera.lookAt(dirFromAz(lon, lat));
