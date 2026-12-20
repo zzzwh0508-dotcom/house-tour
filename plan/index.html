@@ -54,7 +54,7 @@ function applyLang() {
 function setFloor(f, keep) {
   floor = f;
   el('t1').className = f === 'f1' ? 'on' : ''; el('t2').className = f === 'f2' ? 'on' : '';
-  var src = f + '_' + (LANG === 'zh' ? 'zh' : 'uk') + '.jpg';
+  var src = f + '_' + (LANG === 'zh' ? 'zh' : 'uk') + (window.innerHeight > window.innerWidth ? '_v' : '') + '.jpg';
   if (img.getAttribute('src') === src) return;
   img.onload = function () { if (!keep) fit(); else draw(); window.__ready = true; };
   img.src = src;
@@ -108,7 +108,7 @@ el('zfit').onclick = fit;
 el('t1').onclick = function () { setFloor('f1'); history.replaceState(null, '', '#f1'); };
 el('t2').onclick = function () { setFloor('f2'); history.replaceState(null, '', '#f2'); };
 el('lang').onclick = function () { LANG = LANG === 'zh' ? 'uk' : 'zh'; try { localStorage.setItem('tourLang', LANG); } catch (e) {} applyLang(); setFloor(floor, true); };
-window.addEventListener('resize', fit);
+window.addEventListener('resize', function () { var want = (window.innerHeight > window.innerWidth ? '_v' : ''); var has = /_v\.jpg$/.test(img.getAttribute('src') || ''); if ((want === '_v') !== has) setFloor(floor, false); else fit(); });
 
 document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
