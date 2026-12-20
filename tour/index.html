@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Панорами 360°</title>
+<style>
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #view { position: fixed; inset: 0; touch-action: none; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+  .bar { position: fixed; left: 0; right: 0; z-index: 5; pointer-events: none; }
+  .top { top: 0; padding: calc(env(safe-area-inset-top) + 10px) 12px 18px; background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  .tabs { display: flex; gap: 0; background: rgba(20,20,20,.72); border-radius: 10px; padding: 3px; pointer-events: auto; max-width: 360px; margin: 0 auto; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: #ddd; font-size: 16px; padding: 8px 0; border-radius: 8px; font-family: inherit; }
+  .tabs button.on { background: #fff; color: #111; font-weight: 600; }
+  .here { text-align: center; margin-top: 8px; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .bottom { bottom: 0; padding: 22px 0 calc(env(safe-area-inset-bottom) + 10px); background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.6)); }
+  .list { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px; pointer-events: auto; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .list button { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.55); background: rgba(20,20,20,.7); color: #fff; font-size: 15px; padding: 9px 14px; border-radius: 20px; font-family: inherit; }
+  .list button.on { background: #fff; color: #111; border-color: #fff; font-weight: 600; }
+  .hint { text-align: center; font-size: 12px; color: #ccc; margin-bottom: 8px; text-shadow: 0 1px 2px #000; }
+  .lang { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 58px); pointer-events: auto; border: 1px solid rgba(255,255,255,.6); background: rgba(20,20,20,.7); color: #fff; font-size: 14px; padding: 6px 10px; border-radius: 16px; font-family: inherit; }
+  .rot { position: fixed; top: 50%; transform: translateY(-50%); width: 54px; height: 76px; z-index: 6; border: 0; border-radius: 14px; background: rgba(20,20,20,.45); color: #fff; font-size: 38px; line-height: 1; font-family: inherit; touch-action: none; }
+  .rl { left: 8px; } .rr { right: 8px; }
+  .back { position: absolute; left: 10px; top: calc(env(safe-area-inset-top) + 58px); pointer-events: auto; border: 1px solid rgba(255,255,255,.6); background: rgba(20,20,20,.7); color: #fff; font-size: 14px; padding: 6px 10px; border-radius: 16px; font-family: inherit; text-decoration: none; }
+  .gyro { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 98px); pointer-events: auto; border: 1px solid rgba(255,255,255,.6); background: rgba(20,20,20,.7); color: #fff; font-size: 14px; padding: 6px 10px; border-radius: 16px; font-family: inherit; }
+  .gyro.on { background: #fff; color: #111; }
+  #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 9; font-size: 15px; color: #ccc; background: rgba(0,0,0,.35); pointer-events: none; transition: opacity .3s; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body>
+<script>
+(function(){
+  var stop = function(e){ if (e.touches && e.touches.length > 1) { e.preventDefault(); return; } var t = e.target; if (t && t.closest && (t.closest('.list') )) return; e.preventDefault(); };
+  document.addEventListener('touchmove', stop, { passive: false });
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive: false });
+  try { history.pushState(null, '', location.href); window.addEventListener('popstate', function(){ location.replace('../'); }); } catch (e) {}
+})();
+</script>
+
+<div id="view"></div>
+<div class="bar top">
+  <div class="tabs" id="tabs"></div>
+  <div class="here" id="here"></div>
+  <a id="back" class="back" href="../">← Назад</a>
+  <button id="lang" class="lang"></button>
+  <button id="gyro" class="gyro"></button>
+</div>
+<div class="bar bottom">
+  <div class="hint" id="hint">手指拖动四周看 · 点地上的箭头走过去</div>
+  <div class="list" id="list"></div>
+</div>
+<button id="rl" class="rot rl" aria-label="left">‹</button><button id="rr" class="rot rr" aria-label="right">›</button>
+<div id="load">加载中…</div>
+<script>window.PANO = {"points": [{"key": "e1_gate", "floor": "out", "name": "临街大门外", "lookDeg": -80, "links": [{"to": "e2_front", "az": -1.1549845377702683, "label": "进院子", "dist": 4.21}]}, {"key": "e2_front", "floor": "out", "name": "前院", "lookDeg": -105, "links": [{"to": "e1_gate", "az": 2.64405971468487, "label": "大门", "dist": 6.6}, {"to": "f1_hall", "az": -2.272421546448578, "label": "进正门", "dist": 5.58}, {"to": "e4_landing", "az": -0.39479111969976155, "label": "外楼梯", "dist": 10.4}, {"to": "e3_porch", "az": -0.26171350240120506, "label": "绕到后院", "dist": 11.59}]}, {"key": "e3_porch", "floor": "out", "name": "后院门廊前", "lookDeg": 90, "links": [{"to": "e2_front", "az": 0.5493744847715509, "label": "绕到前院", "dist": 11.49}, {"to": "f1_kitchen", "az": 1.5427800603705781, "label": "进厨房", "dist": 6.78}]}, {"key": "e4_landing", "floor": "out", "name": "外楼梯顶平台", "lookDeg": -70, "links": [{"to": "f2_hall", "az": 3.108271657711547, "label": "进二楼", "dist": 0.6}, {"to": "e2_front", "az": 1.5745841874667375, "label": "下楼梯", "dist": 5.28}]}, {"key": "f1_hall", "floor": "f1", "name": "门厅", "lookDeg": -40, "links": [{"to": "e2_front", "az": 1.7052738967715773, "label": "出正门", "dist": 1.72}, {"to": "f1_corr", "az": -1.2468575920832548, "label": "走廊", "dist": 1.45}]}, {"key": "f1_corr", "floor": "f1", "name": "走廊中间", "lookDeg": 0, "links": [{"to": "f1_hall", "az": 2.9278051194319072, "label": "门厅", "dist": 3.11}, {"to": "f1_kitchen", "az": -0.276908839317758, "label": "厨房", "dist": 2.96}, {"to": "f1_bath", "az": 0.42562246833963147, "label": "大卫生间", "dist": 1.65}]}, {"key": "f1_kitchen", "floor": "f1", "name": "厨房", "lookDeg": -90, "links": [{"to": "f1_corr", "az": 1.1000941611025807, "label": "走廊", "dist": 2.54}, {"to": "e3_porch", "az": -1.8269477093605007, "label": "出后门廊", "dist": 2.17}]}, {"key": "f1_bath", "floor": "f1", "name": "大卫生间看汗蒸房", "lookDeg": 180, "links": [{"to": "f1_corr", "az": -1.3206719114876075, "label": "走廊", "dist": 1.41}]}, {"key": "f2_hall", "floor": "f2", "name": "入户门厅", "lookDeg": -165, "links": [{"to": "e4_landing", "az": 0.2573237149710893, "label": "出门到平台", "dist": 2.36}, {"to": "f2_west", "az": -2.922923707715852, "label": "西大间", "dist": 1.84}, {"to": "f2_east", "az": 2.37111875518243, "label": "东大间", "dist": 2.37}]}, {"key": "f2_west", "floor": "f2", "name": "西大间", "lookDeg": 170, "links": [{"to": "f2_hall", "az": 0.020405330686538378, "label": "入户门厅", "dist": 4.9}]}, {"key": "f2_east", "floor": "f2", "name": "东大间", "lookDeg": 0, "links": [{"to": "f2_hall", "az": -0.2613706374348689, "label": "入户门厅", "dist": 5.03}]}], "start": "e1_gate"};</script>
+<script type="module">
+try { window.createImageBitmap = undefined; } catch (e) {}
+import * as THREE from 'three';
+const D = window.PANO;
+const byKey = Object.fromEntries(D.points.map(p => [p.key, p]));
+const FLOORS = [['out', '外面'], ['f1', '一楼'], ['f2', '二楼']];
+const UK = {"外面": "Ззовні", "一楼": "1 поверх", "二楼": "2 поверх", "临街大门外": "Біля воріт", "前院": "Передній двір", "后院门廊前": "Задній двір", "外楼梯顶平台": "Зовнішні сходи, майданчик", "门厅": "Передпокій", "走廊中间": "Коридор", "厨房": "Кухня", "大卫生间看汗蒸房": "Ванна, вид на хамам", "入户门厅": "Вхідний хол", "西大间": "Західна кімната", "东大间": "Східна кімната", "下楼梯": "Вниз сходами", "出后门廊": "На терасу", "出正门": "Вийти надвір", "出门到平台": "На майданчик", "外楼梯": "Зовнішні сходи", "大卫生间": "Ванна", "大门": "Ворота", "绕到前院": "До переднього двору", "绕到后院": "До заднього двору", "走廊": "Коридор", "进二楼": "На 2 поверх", "进厨房": "На кухню", "进正门": "Увійти в дім", "进院子": "У двір"};
+let LANG = 'uk'; try { LANG = localStorage.getItem('tourLang') || 'uk'; } catch (e) {}
+const T = s => (LANG === 'uk' && UK[s]) ? UK[s] : s;
+const HINT = { zh: '手指拖动四周看 · 点地上的箭头走过去', uk: 'Проведіть пальцем, щоб оглянутися · торкніться стрілки, щоб перейти' };
+const LOADT = { zh: '加载中…', uk: 'Завантаження…' };
+function applyLang() { document.documentElement.lang = LANG === 'uk' ? 'uk' : 'zh-CN'; document.getElementById('hint').textContent = HINT[LANG]; document.getElementById('load').textContent = LOADT[LANG]; document.getElementById('lang').textContent = LANG === 'uk' ? '中文' : 'Українська'; document.getElementById('back').textContent = LANG === 'uk' ? '← Назад' : '← 返回'; document.title = LANG === 'uk' ? 'Панорами 360°' : '全景看房'; if (typeof gyroText === 'function') try { gyroText(); } catch (_) {} }
+document.getElementById('lang').onclick = () => { LANG = LANG === 'uk' ? 'zh' : 'uk'; try { localStorage.setItem('tourLang', LANG); } catch (e) {} applyLang(); if (cur) { buildHotspots(cur); ui(); } };
+applyLang();
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 200);
+const geo = new THREE.SphereGeometry(100, 96, 48); geo.scale(-1, 1, 1);
+const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const sphere = new THREE.Mesh(geo, mat); scene.add(sphere);
+const hotGroup = new THREE.Group(); scene.add(hotGroup);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+const texCache = {};
+let lon = 0, lat = -0.15, fov = 85, cur = null, ready = false;
+
+// blender (x, y, z up) -> three (-y, z, -x)
+const dirFromAz = (az, pitch) => new THREE.Vector3(-Math.cos(az) * Math.cos(pitch), Math.sin(pitch), -Math.sin(az) * Math.cos(pitch));
+
+function arrowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill();
+  g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();
+  g.beginPath(); g.moveTo(128, 52); g.lineTo(196, 150); g.lineTo(162, 150); g.lineTo(128, 102); g.lineTo(94, 150); g.lineTo(60, 150); g.closePath();
+  g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); g.moveTo(128, 120); g.lineTo(196, 214); g.lineTo(162, 214); g.lineTo(128, 168); g.lineTo(94, 214); g.lineTo(60, 214); g.closePath();
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+}
+const ARROW = arrowTexture();
+function labelSprite(text) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d'); const fs = 44;
+  g.font = `600 ${fs}px -apple-system, "PingFang SC", sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + 44; c.width = w; c.height = 76;
+  g.font = `600 ${fs}px -apple-system, "PingFang SC", sans-serif`;
+  g.fillStyle = 'rgba(15,15,15,0.78)'; const r = 30;
+  g.beginPath(); g.moveTo(r, 4); g.lineTo(w - r, 4); g.arc(w - r, 38, 34, -Math.PI / 2, Math.PI / 2); g.lineTo(r, 72); g.arc(r, 38, 34, Math.PI / 2, -Math.PI / 2); g.fill();
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(text, w / 2, 40);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  const h = 0.13; s.scale.set(h * w / 76, h, 1); s.renderOrder = 3; return s;
+}
+
+function buildHotspots(p) {
+  while (hotGroup.children.length) { const o = hotGroup.children.pop(); o.traverse(x => { if (x.material) { x.material.map && x.material.map !== ARROW && x.material.map.dispose(); x.material.dispose(); } if (x.geometry) x.geometry.dispose(); }); }
+  for (const L of p.links) {
+    const dh = Math.max(1.3, Math.min(2.3, (L.dist || 3) * 0.8)), eye = 1.6;
+    const d = dirFromAz(L.az, 0);
+    const g = new THREE.Group(); g.userData.to = L.to;
+    const disk = new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, depthTest: false }));
+    disk.rotation.x = -Math.PI / 2;                 // lie flat on the floor
+    const holder = new THREE.Group(); holder.add(disk);
+    holder.position.set(d.x * dh, -eye + 0.02, d.z * dh);
+    holder.rotation.y = Math.atan2(-d.x, -d.z);     // arrow tip points away from the viewer
+    disk.renderOrder = 2; disk.userData.to = L.to;
+    const lab = labelSprite(T(L.label)); lab.position.set(d.x * dh, -eye + 0.42, d.z * dh); lab.userData.to = L.to;
+    g.add(holder); g.add(lab); hotGroup.add(g);
+  }
+}
+
+const pending = {};
+function loadData(key) {
+  if (window['P_' + key]) return Promise.resolve(window['P_' + key]);
+  if (pending[key]) return pending[key];
+  return pending[key] = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'p_' + key + '.js';
+    sc.onload = () => res(window['P_' + key]); sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+function loadTex(key) {
+  if (texCache[key]) return Promise.resolve(texCache[key]);
+  return loadData(key).then(url => new Promise(res => {
+    const img = new Image();
+    img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; texCache[key] = t; res(t); };
+    img.src = url;
+  }));
+}
+
+const baseFov = () => (view.clientHeight > view.clientWidth ? 88 : 70);
+const loadEl = document.getElementById('load');
+async function go(key, keepView) {
+  const p = byKey[key]; if (!p) return;
+  loadEl.style.opacity = 1;
+  const t = await loadTex(key);
+  mat.map = t; mat.needsUpdate = true;
+  if (!keepView) { lon = p.look; lat = -0.15; fov = baseFov(); }
+  cur = p; buildHotspots(p); ui();
+  loadEl.style.opacity = 0;
+  if (!ready) { ready = true; window.__ready = true; }
+  // warm neighbours
+  setTimeout(() => p.links.forEach(L => loadTex(L.to)), 300);
+}
+window.__go = go;
+window.__pano = { camera, hotGroup, cur: () => cur && cur.key, look: (a, b) => { lon = a; lat = b; } };
+
+function ui() {
+  const tabs = document.getElementById('tabs'); tabs.innerHTML = '';
+  for (const [f, name] of FLOORS) {
+    const b = document.createElement('button'); b.textContent = T(name); if (cur.floor === f) b.className = 'on';
+    b.onclick = () => { if (cur.floor !== f) go(D.points.find(p => p.floor === f).key); };
+    tabs.appendChild(b);
+  }
+  document.getElementById('here').textContent = T(cur.name);
+  const list = document.getElementById('list'); list.innerHTML = '';
+  for (const p of D.points.filter(p => p.floor === cur.floor)) {
+    const b = document.createElement('button'); b.textContent = T(p.name); if (p.key === cur.key) b.className = 'on';
+    b.onclick = () => go(p.key); list.appendChild(b);
+    if (p.key === cur.key) setTimeout(() => b.scrollIntoView({ inline: 'center', block: 'nearest' }), 0);
+  }
+}
+
+// ---- input: drag to look, pinch / wheel to zoom, tap on an arrow to walk
+const vel = { x: 0, y: 0 }; let dragging = false;
+const ptrs = new Map(); let downAt = null, moved = 0, pinch0 = 0, fov0 = fov;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); vel.x = vel.y = 0; dragging = true; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 1) { downAt = { x: e.clientX, y: e.clientY }; moved = 0; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); fov0 = fov; } });
+el.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 1) {
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+    const vf = fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * el.clientWidth / el.clientHeight);
+    const kx = hf / el.clientWidth * 1.8, ky = vf / el.clientHeight * 1.3;
+    lon -= dx * kx; lat += dy * ky; lat = Math.max(-1.45, Math.min(1.45, lat));
+    const t = performance.now(), dt = Math.max(8, t - (p.t || t - 16)); p.t = t;
+    vel.x = -dx * kx / dt * 16; vel.y = dy * ky / dt * 16;
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) fov = Math.max(35, Math.min(105, fov0 * pinch0 / d)); moved = 999; }
+});
+const up = e => {
+  if (ptrs.size === 1 && downAt && moved < 8) tap(e.clientX, e.clientY);
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0; if (ptrs.size === 0) dragging = false;
+};
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+el.addEventListener('wheel', e => { e.preventDefault(); fov = Math.max(35, Math.min(105, fov + e.deltaY * 0.05)); }, { passive: false });
+const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+function tap(x, y) {
+  ndc.set(x / el.clientWidth * 2 - 1, -(y / el.clientHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(hotGroup.children, true);
+  for (const h of hits) { let o = h.object; while (o && !o.userData.to) o = o.parent; if (o) { go(o.userData.to); return; } }
+}
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', resize); resize();
+// ---- extra controls: hold arrows to turn, phone-motion mode, slow auto-turn until first touch
+let spin = 0, auto = 0.0015, gyroOn = false, g0 = null;
+const GYT = { zh: ['体感看', '体感：开'], uk: ['Рух телефоном', 'Рух: увімк.'] };
+const gyL = () => (typeof LANG !== 'undefined' ? LANG : 'zh');
+function gyroText() { const b = document.getElementById('gyro'); b.textContent = GYT[gyL()][gyroOn ? 1 : 0]; b.className = gyroOn ? 'gyro on' : 'gyro'; }
+gyroText();
+window.addEventListener('pointerdown', () => { auto = 0; }, true);
+for (const [id, d] of [['rl', 1], ['rr', -1]]) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); spin = d; auto = 0; try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { spin = 0; });
+}
+function onOri(e) {
+  if (e.alpha == null) return;
+  if (!g0) g0 = { a: e.alpha, lon: lon };
+  lon = g0.lon + (e.alpha - g0.a) * Math.PI / 180;
+  if (e.beta != null) lat = Math.max(-1.2, Math.min(1.2, (e.beta - 80) * Math.PI / 180));
+}
+document.getElementById('gyro').addEventListener('click', async () => {
+  auto = 0;
+  if (gyroOn) { gyroOn = false; window.removeEventListener('deviceorientation', onOri); gyroText(); return; }
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } } catch (_) { return; }
+  g0 = null; gyroOn = true; window.addEventListener('deviceorientation', onOri); gyroText();
+});
+function loop() {
+  requestAnimationFrame(loop);
+  if (!gyroOn) lon += spin * 0.03 + auto;
+  if (!dragging && (Math.abs(vel.x) > 1e-4 || Math.abs(vel.y) > 1e-4)) { lon += vel.x; lat = Math.max(-1.45, Math.min(1.45, lat + vel.y)); vel.x *= 0.92; vel.y *= 0.92; }
+  camera.fov = fov; camera.updateProjectionMatrix();
+  camera.lookAt(dirFromAz(lon, lat));
+  renderer.render(scene, camera);
+}
+D.points.forEach(p => { p.look = p.lookDeg * Math.PI / 180; });
+go(D.start);
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>План поверхів</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; touch-action: none;
+    background: #fff; color: #16181b; font-family: -apple-system, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", Arial, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+  #img { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; user-select: none; pointer-events: none; }
+  .top { position: fixed; left: 0; right: 0; top: 0; z-index: 5; padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; display: flex; justify-content: center; pointer-events: none; }
+  .tabs { display: flex; background: rgba(29,31,34,.88); border-radius: 10px; padding: 3px; pointer-events: auto; }
+  .tabs button { border: 0; background: transparent; color: #ddd; font-size: 16px; padding: 8px 18px; border-radius: 8px; font-family: inherit; min-width: 96px; }
+  .tabs button.on { background: #fff; color: #111; font-weight: 600; }
+  .back, .lang { position: fixed; top: calc(env(safe-area-inset-top) + 58px); z-index: 6; border: 1px solid rgba(29,31,34,.35); background: rgba(255,255,255,.92);
+    color: #16181b; font-size: 14px; padding: 7px 12px; border-radius: 16px; font-family: inherit; text-decoration: none; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
+  .back { left: 10px; } .lang { right: 10px; }
+  .hint { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); text-align: center; font-size: 12px; color: #444; z-index: 5; pointer-events: none; }
+  .hint span { background: rgba(255,255,255,.9); padding: 4px 9px; border-radius: 7px; }
+  .zoom { position: fixed; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 44px); z-index: 6; display: flex; flex-direction: column; gap: 8px; }
+  .zoom button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(29,31,34,.35); background: rgba(255,255,255,.94); font-size: 24px; color: #16181b; font-family: inherit; padding: 0; }
+</style>
+</head>
+<body>
+<div id="stage"><img id="img" alt=""></div>
+<div class="top"><div class="tabs"><button data-f="f1" id="t1"></button><button data-f="f2" id="t2"></button></div></div>
+<a class="back" id="back" href="../"></a>
+<button class="lang" id="lang"></button>
+<div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit">⤢</button></div>
+<div class="hint"><span id="hint"></span></div>
+<script>
+var TX = {
+  uk: { title: 'План поверхів', f1: '1 поверх', f2: '2 поверх', back: '← Назад', lang: '中文', hint: 'Двома пальцями — збільшити · одним — посунути' },
+  zh: { title: '平面图', f1: '一楼', f2: '二楼', back: '← 返回', lang: 'Українська', hint: '双指放大 · 单指拖动' }
+};
+var LANG = 'uk'; try { LANG = localStorage.getItem('tourLang') || 'uk'; } catch (e) {}
+var floor = (location.hash || '#f1').slice(1); if (floor !== 'f2') floor = 'f1';
+var stage = document.getElementById('stage'), img = document.getElementById('img');
+var s = 1, tx = 0, ty = 0, fitS = 1;
+
+function el(id) { return document.getElementById(id); }
+function applyLang() {
+  var t = TX[LANG] || TX.uk; document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'uk'; document.title = t.title;
+  el('t1').textContent = t.f1; el('t2').textContent = t.f2; el('back').textContent = t.back; el('lang').textContent = t.lang; el('hint').textContent = t.hint;
+}
+function setFloor(f, keep) {
+  floor = f;
+  el('t1').className = f === 'f1' ? 'on' : ''; el('t2').className = f === 'f2' ? 'on' : '';
+  var src = f + '_' + (LANG === 'zh' ? 'zh' : 'uk') + '.jpg';
+  if (img.getAttribute('src') === src) return;
+  img.onload = function () { if (!keep) fit(); else draw(); window.__ready = true; };
+  img.src = src;
+}
+function fit() {
+  var W = stage.clientWidth, H = stage.clientHeight, iw = img.naturalWidth || 1600, ih = img.naturalHeight || 900;
+  var top = 100, bot = 40;
+  fitS = Math.min(W / iw, (H - top - bot) / ih);
+  s = fitS; tx = (W - iw * s) / 2; ty = top + (H - top - bot - ih * s) / 2; draw();
+}
+function clamp() {
+  var W = stage.clientWidth, H = stage.clientHeight, iw = img.naturalWidth * s, ih = img.naturalHeight * s;
+  tx = iw <= W ? (W - iw) / 2 : Math.min(0 + W * 0.25, Math.max(W * 0.75 - iw, tx));
+  ty = ih <= H ? Math.max(Math.min(ty, H - ih), 0) : Math.min(H * 0.3, Math.max(H * 0.7 - ih, ty));
+}
+function draw() { clamp(); img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')'; }
+function zoomAt(k, cx, cy) {
+  var ns = Math.max(fitS, Math.min(fitS * 8, s * k)); k = ns / s;
+  tx = cx - (cx - tx) * k; ty = cy - (cy - ty) * k; s = ns; draw();
+}
+
+var ptrs = {}, n = 0, last = null, pinch = null, tapT = 0, tapP = null;
+function pts() { var a = []; for (var k in ptrs) a.push(ptrs[k]); return a; }
+stage.addEventListener('pointerdown', function (e) {
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; n = pts().length;
+  if (n === 1) {
+    var now = Date.now();
+    if (now - tapT < 300 && tapP && Math.hypot(tapP.x - e.clientX, tapP.y - e.clientY) < 30) { if (s > fitS * 1.2) fit(); else zoomAt(2.5, e.clientX, e.clientY); tapT = 0; }
+    else { tapT = now; tapP = { x: e.clientX, y: e.clientY }; }
+    last = { x: e.clientX, y: e.clientY };
+  }
+  if (n === 2) { var p = pts(); pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 }; }
+});
+stage.addEventListener('pointermove', function (e) {
+  if (!ptrs[e.pointerId]) return;
+  ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var p = pts();
+  if (p.length === 1 && last) { tx += e.clientX - last.x; ty += e.clientY - last.y; last = { x: e.clientX, y: e.clientY }; draw(); }
+  else if (p.length === 2 && pinch) {
+    var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx = (p[0].x + p[1].x) / 2, cy = (p[0].y + p[1].y) / 2;
+    tx += cx - pinch.cx; ty += cy - pinch.cy; zoomAt(d / pinch.d, cx, cy); pinch = { d: d, cx: cx, cy: cy };
+  }
+});
+function up(e) { delete ptrs[e.pointerId]; var p = pts(); pinch = null; last = p.length === 1 ? { x: p[0].x, y: p[0].y } : null; }
+stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+stage.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY); }, { passive: false });
+el('zin').onclick = function () { zoomAt(1.6, stage.clientWidth / 2, stage.clientHeight / 2); };
+el('zout').onclick = function () { zoomAt(1 / 1.6, stage.clientWidth / 2, stage.clientHeight / 2); };
+el('zfit').onclick = fit;
+el('t1').onclick = function () { setFloor('f1'); history.replaceState(null, '', '#f1'); };
+el('t2').onclick = function () { setFloor('f2'); history.replaceState(null, '', '#f2'); };
+el('lang').onclick = function () { LANG = LANG === 'zh' ? 'uk' : 'zh'; try { localStorage.setItem('tourLang', LANG); } catch (e) {} applyLang(); setFloor(floor, true); };
+window.addEventListener('resize', fit);
+
+document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function () { location.replace('../'); }); } catch (e) {}
+
+applyLang(); setFloor(floor);
+</script>
+</body>
+</html>
