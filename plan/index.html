@@ -22,6 +22,12 @@
   .zoom { position: fixed; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 44px); z-index: 6; display: flex; flex-direction: column; gap: 8px; }
   .zoom button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(29,31,34,.35); background: rgba(255,255,255,.94); font-size: 24px; color: #16181b; font-family: inherit; padding: 0; }
 </style>
+<script>
+if (window.self !== window.top) { document.documentElement.classList.add('embedded'); }
+</script>
+<style>
+.embedded #back, .embedded #lang { display: none !important; }
+</style>
 </head>
 <body>
 <div id="stage"><img id="img" alt=""></div>
@@ -107,7 +113,7 @@ window.addEventListener('resize', fit);
 document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
-try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function () { location.replace('../'); }); } catch (e) {}
+if (window.self === window.top) try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function () { location.replace('../'); }); } catch (e) {}
 
 applyLang(); setFloor(floor);
 </script>

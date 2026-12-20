@@ -68,6 +68,12 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
+<script>
+if (window.self !== window.top) { document.documentElement.classList.add('embedded'); }
+</script>
+<style>
+.embedded #back, .embedded #lang { display: none !important; }
+</style>
 </head>
 <body>
 <script>
@@ -76,7 +82,7 @@
   document.addEventListener('touchmove', stop, { passive: false });
   document.addEventListener('gesturestart', stop, { passive: false });
   document.addEventListener('dblclick', stop, { passive: false });
-  try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function(){ location.replace('../'); }); } catch (e) {}
+  if (window.self === window.top) try { history.pushState({ guard: 1 }, '', location.href); window.addEventListener('popstate', function(){ location.replace('../'); }); } catch (e) {}
 })();
 </script>
 <div id="view"></div>
